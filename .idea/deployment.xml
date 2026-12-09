@@ -12,9 +12,11 @@
       <paths name="Remote Host Lab1 (f04478ef-a3e5-4e5d-a658-150a21063a42)">
         <serverdata>
           <mappings>
-            <mapping deploy="/tmp/tmp.FJ7nWoXeIN/TrailerTestBench" local="$PROJECT_DIR$" />
+            <mapping deploy="/home/meviz/projects/TrailerTestBench" local="$PROJECT_DIR$" web="" />
           </mappings>
           <excludedPaths>
+            <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug-remote-host-lab1" />
+            <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug" />
             <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug" />
           </excludedPaths>
         </serverdata>
