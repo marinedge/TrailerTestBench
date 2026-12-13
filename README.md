@@ -13,8 +13,8 @@ cmake --build build
 
 ## Gateway connection
 
-Enter the gateway's IPv4 address and UDP receive port. Set the local UDP port to the destination port configured on the gateway, then click **Start listening**. Outgoing datagrams use the same local port. The log shows both directions with timestamps and endpoints.
+Set the gateway IPv4 address and destination port in settings/settings.json. Select the local UDP port in the GUI. Stop and restart listening to reload settings. Send VCU command sends one 36-byte binary PEAK packet.
 
-**J1939 ASCII frame** sends one frame per datagram as eight hexadecimal CAN ID digits, a `#`, and up to eight hexadecimal byte pairs, such as `18FEF100#00112233`. There is no newline or terminator. Matching incoming frames show the PGN, priority, source address, and destination address when applicable.
-
-**Raw UDP bytes** sends the complete gateway datagram entered as hexadecimal bytes. Incoming data that does not match the ASCII format appears as hex. Gateway-specific automatic encoding requires the gateway's wire protocol. J1939 transport protocol segmentation and reassembly are outside the application's scope.
+- **vcuCanId** sets the extended 29-bit transmit ID (default 0x0CFF08EF).
+- **receivePgns** lists accepted J1939 PGNs for binary PEAK and ASCII ID#DATA input. Only matching frames are decoded and logged. An empty list blocks all input. Omit the field to disable filtering.
+- Use quoted hexadecimal values such as "0xFF00" or unquoted decimal integers such as 65280. Priority and source address do not affect filtering. For PDU1, use a zero destination byte (e.g. "0xEE00" for address claims). MCU and IMU messages can share a PGN.

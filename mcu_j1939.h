@@ -30,9 +30,8 @@ struct VcuCommand {
     ControlMode mode = ControlMode::Speed;
     int liveCounter = 0;
     bool shift = false;
-    // Positive magnitudes in Nm for speed mode or rpm for torque mode.
-    int positiveLimit = 0;
-    int negativeLimitMagnitude = 0;
+    int demandLowPositiveLimit = 0;
+    int demandHighPositiveLimit = 0;
     int demandTorqueNm = 0;
     int demandSpeedRpm = 0;
 };

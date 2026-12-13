@@ -111,16 +111,16 @@ std::optional<Frame> encode(const VcuCommand &command)
     };
     if (mode < 1 || mode > 3 || command.liveCounter < 0 || command.liveCounter > 7 ||
         (command.enable && command.faultReset) ||
-        !validLimit(command.positiveLimit) || !validLimit(command.negativeLimitMagnitude) ||
+        !validLimit(command.demandLowPositiveLimit) || !validLimit(command.demandHighPositiveLimit) ||
         (command.mode == ControlMode::ActiveDischarge &&
-            (command.positiveLimit != 0 || command.negativeLimitMagnitude != 0)) ||
+            (command.demandLowPositiveLimit != 0 || command.demandHighPositiveLimit != 0)) ||
         command.demandTorqueNm < -5000 || command.demandTorqueNm > 5000 ||
         command.demandSpeedRpm < -15000 || command.demandSpeedRpm > 15000)
         return std::nullopt;
 
     const int values[] = {
         command.enable, command.faultReset, mode, command.liveCounter, command.shift,
-        command.positiveLimit / limitScale, command.negativeLimitMagnitude / limitScale,
+        command.demandLowPositiveLimit / limitScale, command.demandHighPositiveLimit / limitScale,
         command.demandTorqueNm + 5000, command.demandSpeedRpm + 15000,
     };
     std::uint64_t packed = 0;
