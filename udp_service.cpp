@@ -70,6 +70,7 @@ UdpService::DecodedMessage decodeFrame(std::uint32_t id, std::span<const std::ui
 }
 
 struct Settings {
+    std::array<unsigned, 4> periods{5, 20, 20, 50};
     unsigned short localPort = 20001;
     sockaddr_in gateway{};
     std::uint32_t vcuCanId = static_cast<std::uint32_t>(mcu::Message::VcuCommand);
@@ -136,6 +137,13 @@ Settings loadSettings()
                 throw invalid;
         } else if (key == "vcuCanId") {
             settings.vcuCanId = number(0x1fffffff);
+        } else if (key == "mcuStatusPeriodsMs") {
+            for (unsigned i = 0; i < settings.periods.size(); ++i) {
+                if (!take(i ? ',' : '[') || !(settings.periods[i] = number(2147483647)))
+                    throw std::runtime_error("Expected four positive mcuStatusPeriodsMs values");
+            }
+            if (!take(']'))
+                throw invalid;
         } else if (key == "receivePgns") {
             auto &pgns = settings.receivePgns.emplace();
             if (!take('['))
@@ -180,6 +188,7 @@ void UdpService::open()
     }
     localPort_ = settings.localPort;
     gateway_ = settings.gateway;
+    periods_ = settings.periods;
     vcuCanId_ = settings.vcuCanId;
     receivePgns_ = std::move(settings.receivePgns);
     socket_ = socket;

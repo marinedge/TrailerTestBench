@@ -2,6 +2,7 @@
   "udpHost": "127.0.0.1",
   "udpPort": 20000,
   "localPort": 20001,
+  "mcuStatusPeriodsMs": [5, 20, 20, 50],
   "vcuCanId": "0x0CFF08EF",
   "receivePgns": [
     "0xFF00", "0xFF01", "0xFF02", "0xFF03",

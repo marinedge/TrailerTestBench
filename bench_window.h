@@ -1,11 +1,13 @@
 #pragma once
 
 #include "udp_service.h"
+#include "mcu_status_generator.h"
 
 #include <gtkmm.h>
 #include <gtkmm/window.h>
 
 #include <string_view>
+
 
 class BenchWindow : public Gtk::Window {
 public:
@@ -22,6 +24,11 @@ private:
     bool receivePackets(Glib::IOCondition condition);
 
     void sendPacket();
+    void toggleGeneration();
+    void stopGeneration();
+    Gtk::Button generate_{"Start MCU messages"};
+    std::array<sigc::connection, 4> timers_;
+    McuStatusGenerator generator_;
 
     void append(const char *direction, const sockaddr_in &peer, std::string_view packet,
                 std::string_view details = {});

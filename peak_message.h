@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 
 class PeakMessage {
 public:
@@ -24,6 +25,8 @@ public:
         std::optional<std::uint8_t> destinationAddress() const;
     };
 
+    PeakMessage(std::uint32_t canId, std::span<const std::uint8_t> payload);
+    std::string toPacket() const;
     explicit PeakMessage(std::span<const std::uint8_t> packet);
     PeakMessage(const J1939Identifier &id, std::span<const std::uint8_t> payload);
 

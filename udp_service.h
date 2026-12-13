@@ -33,6 +33,7 @@ public:
     UdpService &operator=(const UdpService &) = delete;
 
     void open();
+    const auto &mcuStatusPeriodsMs() const { return periods_; }
     unsigned short localPort() const { return localPort_; }
     void close();
     int descriptor() const { return socket_; }
@@ -44,6 +45,7 @@ public:
                     ReceivedFrame &received) const;
 
 private:
+    std::array<unsigned, 4> periods_{};
     unsigned short localPort_{};
     int socket_ = -1;
     sockaddr_in gateway_{};

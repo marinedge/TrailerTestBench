@@ -54,6 +54,8 @@ BenchWindow::BenchWindow()
     setupVcu();
     layout_.pack_start(vcu_, Gtk::PACK_SHRINK);
     layout_.pack_start(send_, Gtk::PACK_SHRINK);
+    layout_.pack_start(generate_, Gtk::PACK_SHRINK);
+    generate_.signal_clicked().connect(sigc::mem_fun(*this, &BenchWindow::toggleGeneration));
 
     status_.set_xalign(0);
     status_.set_line_wrap(true);
@@ -73,7 +75,7 @@ void BenchWindow::setupVcu()
     vcu_.set_column_spacing(10);
     vcu_.set_row_spacing(6);
     auto field = [this](int col, int row, const char *name, Gtk::Widget &widget) {
-        auto label = Gtk::manage(new Gtk::Label(name));
+        const auto label = Gtk::manage(new Gtk::Label(name));
         label->set_xalign(0);
         vcu_.attach(*label, col, row);
         widget.set_hexpand(true);
@@ -89,7 +91,7 @@ void BenchWindow::setupVcu()
     vcu_.attach(limitUnits_, 2, 2, 2, 1);
     field(2, 3, "Upper (+)", upper_);
     field(2, 4, "Lower (− magnitude)", lower_);
-    for (auto box : {&enable_, &reset_}) {
+    for (const auto box : {&enable_, &reset_}) {
         box->append("0 — Disable");
         box->append("1 — Enable");
         box->set_active(0);
@@ -139,23 +141,53 @@ std::string BenchWindow::vcuPacket()
         status_.set_text("Fault reset requires MCU disabled. Speed limits must be multiples of 4 rpm.");
         return {};
     }
-    const auto id = udp_.vcuCanId();
-    const PeakMessage message(PeakMessage::J1939Identifier{
-        static_cast<std::uint8_t>(id >> 26), bool(id & (1u << 25)), bool(id & (1u << 24)),
-        static_cast<std::uint8_t>(id >> 16), static_cast<std::uint8_t>(id >> 8),
-        static_cast<std::uint8_t>(id)
-    }, frame->data);
-    const auto &bytes = message.bytes();
-    return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
+    return PeakMessage(udp_.vcuCanId(), frame->data).toPacket();
 }
 
 BenchWindow::~BenchWindow() { closeSocket(); }
 
 void BenchWindow::closeSocket()
 {
+    stopGeneration();
     watch_.disconnect();
     udp_.close();
     listen_.set_label("Start listening");
+}
+
+void BenchWindow::stopGeneration()
+{
+    for (auto &timer : timers_)
+        timer.disconnect();
+    generate_.set_label("Start MCU messages");
+}
+
+void BenchWindow::toggleGeneration()
+{
+    if (timers_[0].connected()) {
+        stopGeneration();
+        return;
+    }
+    if (udp_.descriptor() < 0)
+        toggleListening();
+    if (udp_.descriptor() < 0)
+        return;
+
+    generator_.reset();
+    for (unsigned i = 0; i < timers_.size(); ++i) {
+        timers_[i] = Glib::signal_timeout().connect([this, i] {
+            try {
+                const auto packet = generator_.next(i).toPacket();
+                udp_.send(packet);
+                append("TX", udp_.gateway(), packet);
+                return true;
+            } catch (const std::exception &error) {
+                status_.set_text(error.what());
+                stopGeneration();
+                return false;
+            }
+        }, udp_.mcuStatusPeriodsMs()[i]);
+    }
+    generate_.set_label("Stop MCU messages");
 }
 
 void BenchWindow::toggleListening()

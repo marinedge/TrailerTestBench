@@ -87,3 +87,17 @@ std::optional<std::uint8_t> PeakMessage::J1939Identifier::destinationAddress() c
         return pduSpecific;
     return std::nullopt;
 }
+
+PeakMessage::PeakMessage(std::uint32_t id, std::span<const std::uint8_t> payload)
+    : PeakMessage(J1939Identifier{
+        static_cast<std::uint8_t>(id >> 26), bool(id & (1u << 25)), bool(id & (1u << 24)),
+        static_cast<std::uint8_t>(id >> 16), static_cast<std::uint8_t>(id >> 8),
+        static_cast<std::uint8_t>(id)
+    }, payload)
+{
+}
+
+std::string PeakMessage::toPacket() const
+{
+    return {reinterpret_cast<const char *>(packet_.data()), packet_.size()};
+}
