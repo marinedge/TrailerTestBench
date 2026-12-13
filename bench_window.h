@@ -14,7 +14,6 @@ public:
     ~BenchWindow() override;
 
 private:
-    void addRow(const char *title, Gtk::Widget &field, int row);
 
     void closeSocket();
 
@@ -28,8 +27,6 @@ private:
                 std::string_view details = {});
 
     Gtk::Box layout_{Gtk::ORIENTATION_VERTICAL, 8};
-    Gtk::Grid form_;
-    Gtk::SpinButton localPort_;
     Gtk::Grid vcu_;
     Gtk::ComboBoxText enable_, reset_, control_, counter_, shift_;
     Gtk::SpinButton upper_, lower_, torque_, speed_;

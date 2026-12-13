@@ -70,6 +70,7 @@ UdpService::DecodedMessage decodeFrame(std::uint32_t id, std::span<const std::ui
 }
 
 struct Settings {
+    unsigned short localPort = 20001;
     sockaddr_in gateway{};
     std::uint32_t vcuCanId = static_cast<std::uint32_t>(mcu::Message::VcuCommand);
     std::optional<std::set<std::uint32_t>> receivePgns;
@@ -82,7 +83,7 @@ Settings loadSettings()
         throw std::runtime_error("Cannot open settings/settings.json");
     Settings settings;
     settings.gateway.sin_family = AF_INET;
-    const auto invalid = std::runtime_error("Invalid settings/settings.json. Check udpHost, udpPort, vcuCanId and receivePgns.");
+    const auto invalid = std::runtime_error("Invalid settings/settings.json. Check udpHost, udpPort, localPort, vcuCanId and receivePgns.");
     auto take = [&](char token) {
         if ((file >> std::ws).peek() != token)
             return false;
@@ -129,6 +130,10 @@ Settings loadSettings()
                 throw invalid;
         } else if (key == "udpPort") {
             settings.gateway.sin_port = htons(number(65535));
+        } else if (key == "localPort") {
+            settings.localPort = number(65535);
+            if (!settings.localPort)
+                throw invalid;
         } else if (key == "vcuCanId") {
             settings.vcuCanId = number(0x1fffffff);
         } else if (key == "receivePgns") {
@@ -156,7 +161,7 @@ Settings loadSettings()
 }
 UdpService::~UdpService() { close(); }
 
-void UdpService::open(unsigned short localPort)
+void UdpService::open()
 {
     if (socket_ >= 0)
         return;
@@ -167,12 +172,13 @@ void UdpService::open(unsigned short localPort)
         throw std::system_error(errno, std::generic_category(), "Creating UDP socket");
     sockaddr_in local{};
     local.sin_family = AF_INET;
-    local.sin_port = htons(localPort);
+    local.sin_port = htons(settings.localPort);
     if (bind(socket, reinterpret_cast<const sockaddr *>(&local), sizeof(local)) < 0) {
         const auto error = errno;
         ::close(socket);
         throw std::system_error(error, std::generic_category(), "Binding UDP socket");
     }
+    localPort_ = settings.localPort;
     gateway_ = settings.gateway;
     vcuCanId_ = settings.vcuCanId;
     receivePgns_ = std::move(settings.receivePgns);
@@ -197,9 +203,9 @@ std::size_t UdpService::send(std::string_view packet) const
 }
 
 ssize_t UdpService::receive(char *data, std::size_t capacity, sockaddr_in &sender,
-                            DecodedMessage &decoded) const
+                            ReceivedFrame &received) const
 {
-    decoded = std::monostate{};
+    received = {};
     socklen_t senderSize = sizeof(sender);
     const auto count = recvfrom(socket_, data, capacity, MSG_TRUNC,
                                 reinterpret_cast<sockaddr *>(&sender), &senderSize);
@@ -207,6 +213,7 @@ ssize_t UdpService::receive(char *data, std::size_t capacity, sockaddr_in &sende
         return count;
     if (static_cast<std::size_t>(count) > capacity)
         return receivePgns_ ? filtered : static_cast<ssize_t>(capacity);
+    received.timestamp = std::chrono::system_clock::now();
     const auto frame = parseFrame(std::string_view(data, count));
     if (!frame)
         return receivePgns_ ? filtered : count;
@@ -214,6 +221,10 @@ ssize_t UdpService::receive(char *data, std::size_t capacity, sockaddr_in &sende
     const auto pgn = (group & 0xff00) < 0xf000 ? group & 0x3ff00 : group;
     if (receivePgns_ && !receivePgns_->contains(pgn))
         return filtered;
-    decoded = decodeFrame(frame->id, std::span(frame->bytes).first(frame->length));
+    received.id = frame->id;
+    received.pgn = pgn;
+    received.bytes = frame->bytes;
+    received.length = frame->length;
+    received.decoded = decodeFrame(frame->id, std::span(frame->bytes).first(frame->length));
     return count;
 }

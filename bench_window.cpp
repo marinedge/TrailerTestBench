@@ -1,4 +1,5 @@
 #include "bench_window.h"
+#include "receive_log.h"
 #include "mcu_j1939.h"
 #include "peak_message.h"
 
@@ -14,32 +15,6 @@
 
 namespace {
 constexpr std::string_view digits = "0123456789ABCDEF";
-
-std::string describeDecoded(const UdpService::DecodedMessage &decoded)
-{
-    std::ostringstream text;
-    if (const auto *process = std::get_if<imu::ProcessData>(&decoded)) {
-        text << "  IMU PDO " << process->pdo;
-        for (const auto &value : process->measurements) {
-            text << "  " << value.name << '=' << value.physical << ' ' << value.unit;
-            if (!value.reliable)
-                text << " (unreliable)";
-        }
-    } else if (const auto *claim = std::get_if<imu::AddressClaim>(&decoded)) {
-        text << "  IMU address claim, NAME 0x" << std::hex << claim->name;
-    } else if (const auto *answer = std::get_if<imu::ParameterAnswer>(&decoded)) {
-        text << "  IMU parameter reply, code 0x" << std::hex << static_cast<unsigned>(answer->code);
-        if (answer->index)
-            text << ", index 0x" << static_cast<unsigned>(*answer->index);
-    } else if (const auto *message = std::get_if<mcu::DecodedMessage>(&decoded)) {
-        text << "  MCU";
-        for (const auto &signal : message->signals)
-            text << "  " << signal.name << '=' << signal.physical << ' ' << signal.unit;
-        for (const auto &fault : message->activeFaults)
-            text << "  " << fault.name << " (level " << fault.level << ')';
-    }
-    return text.str();
-}
 
 std::string describe(std::string_view packet)
 {
@@ -75,20 +50,10 @@ BenchWindow::BenchWindow()
     set_default_size(840, 560);
     set_border_width(12);
     add(layout_);
-    layout_.pack_start(form_, Gtk::PACK_SHRINK);
-    form_.set_column_spacing(10);
-    form_.set_row_spacing(6);
-
-    localPort_.set_range(1, 65535);
-    localPort_.set_increments(1, 100);
-    localPort_.set_numeric(true);
-    localPort_.set_value(20001);
-
-    addRow("_Local UDP port", localPort_, 0);
-    form_.attach(listen_, 1, 1);
+    layout_.pack_start(listen_, Gtk::PACK_SHRINK);
     setupVcu();
-    form_.attach(vcu_, 0, 2, 2, 1);
-    form_.attach(send_, 1, 3);
+    layout_.pack_start(vcu_, Gtk::PACK_SHRINK);
+    layout_.pack_start(send_, Gtk::PACK_SHRINK);
 
     status_.set_xalign(0);
     status_.set_line_wrap(true);
@@ -186,22 +151,11 @@ std::string BenchWindow::vcuPacket()
 
 BenchWindow::~BenchWindow() { closeSocket(); }
 
-void BenchWindow::addRow(const char *title, Gtk::Widget &field, int row)
-{
-    auto *label = Gtk::manage(new Gtk::Label(title, true));
-    label->set_xalign(0);
-    label->set_mnemonic_widget(field);
-    field.set_hexpand(true);
-    form_.attach(*label, 0, row);
-    form_.attach(field, 1, row);
-}
-
 void BenchWindow::closeSocket()
 {
     watch_.disconnect();
     udp_.close();
     listen_.set_label("Start listening");
-    localPort_.set_sensitive(true);
 }
 
 void BenchWindow::toggleListening()
@@ -212,7 +166,7 @@ void BenchWindow::toggleListening()
         return;
     }
     try {
-        udp_.open(localPort_.get_value_as_int());
+        udp_.open();
     } catch (const std::exception &error) {
         status_.set_text(error.what());
         return;
@@ -220,9 +174,8 @@ void BenchWindow::toggleListening()
     watch_ = Glib::signal_io().connect(
         sigc::mem_fun(*this, &BenchWindow::receivePackets), udp_.descriptor(),
         Glib::IO_IN | Glib::IO_ERR | Glib::IO_HUP | Glib::IO_NVAL);
-    localPort_.set_sensitive(false);
     listen_.set_label("Stop listening");
-    status_.set_text("Listening on UDP port " + std::to_string(localPort_.get_value_as_int()));
+    status_.set_text("Listening on UDP port " + std::to_string(udp_.localPort()));
 }
 
 bool BenchWindow::receivePackets(Glib::IOCondition condition)
@@ -230,12 +183,20 @@ bool BenchWindow::receivePackets(Glib::IOCondition condition)
     std::array<char, UdpService::maxPayload> data;
     for (int i = 0; i < 32 && (condition & Glib::IO_IN); ++i) {
         sockaddr_in sender{};
-        UdpService::DecodedMessage decoded;
-        const auto count = udp_.receive(data.data(), data.size(), sender, decoded);
+        UdpService::ReceivedFrame frame;
+        const auto count = udp_.receive(data.data(), data.size(), sender, frame);
         if (count == UdpService::filtered)
             continue;
         if (count >= 0) {
-            append("RX", sender, std::string_view(data.data(), count), describeDecoded(decoded));
+            const auto details = describeDecoded(frame.decoded);
+            append("RX", sender, std::string_view(data.data(), count), details);
+            if (frame.id) {
+                try {
+                    logReceived(frame, details);
+                } catch (const std::exception &error) {
+                    status_.set_text(std::string("Receive log failed: ") + error.what());
+                }
+            }
             continue;
         }
         if (errno == EINTR)
@@ -266,7 +227,7 @@ void BenchWindow::sendPacket()
         counter_.set_active((counter_.get_active_row_number() + 1) % 8);
         append("TX", udp_.gateway(), packet);
         status_.set_text("Sent " + std::to_string(count) + " bytes from UDP port " +
-                         std::to_string(localPort_.get_value_as_int()));
+                         std::to_string(udp_.localPort()));
     } catch (const std::exception &error) {
         status_.set_text(error.what());
     }
